@@ -216,7 +216,7 @@ function sendScore(data) {
 }
 
 const TOPICS = [...new Set(BANK.map(b => b[0]))];
-const PASS = 80;
+const PASS = 90;
 const $app = document.getElementById('app');
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },

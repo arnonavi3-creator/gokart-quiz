@@ -87,6 +87,9 @@ button { font: inherit; cursor: pointer; border: 0; border-radius: 12px; }
 .explain.bad { background: var(--bad-bg); color: var(--fg); border: 1px solid var(--bad); }
 .explain b { font-family: var(--font-display); }
 
+.timer { text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.timer.low { color: var(--bad); }
+
 /* result */
 .score { display: flex; align-items: baseline; gap: 10px; }
 .score .num { font-family: var(--font-display); font-weight: 800; font-size: 4.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -233,13 +236,14 @@ let state = null;
 const name0 = () => store.get('gk_name') || '';
 
 function home() {
+  stopTimer();
   state = null;
   const best = store.get('gk_best');
   $app.innerHTML = `
     <div class="brand"><span class="dot"></span>חוברת תיאוריה לנהג הצעיר</div>
     <div class="card">
       <h1>שאלון תיאוריה</h1>
-      <p>${BANK.length} שאלות על כללי הנהיגה בישוב, הולכי רגל, רכבים ותמרורים. אחרי כל תשובה תראו אם צדקתם ולמה. בסוף מקבלים ציון. עוברים ב-${PASS} ומעלה. הציון נשלח להורים בסוף המבחן.</p>
+      <p>${BANK.length} שאלות על כללי הנהיגה בישוב, הולכי רגל, רכבים ותמרורים. לכל שאלה יש ${LIMIT} שניות, ואם הזמן נגמר עוברים לשאלה הבאה בלי תשובה. אחרי כל תשובה תראו אם צדקתם ולמה. בסוף מקבלים ציון. עוברים ב-${PASS} ומעלה. הציון נשלח להורים בסוף המבחן.</p>
       <div><label for="nm">איך קוראים לך?</label><input type="text" id="nm" maxlength="30" value="${esc(name0())}" placeholder="השם שלך" autocomplete="off"></div>
       ${best ? `<div class="best">הציון הכי גבוה שלך עד עכשיו: <b>${esc(best)}</b></div>` : ''}
       <div class="modes">
@@ -259,11 +263,35 @@ function home() {
 
 function start(qs) { state = { qs, i: 0, answers: [], done: false }; showQ(); }
 
+// Per-question countdown. Based on a deadline so a background tab cannot stretch it.
+const LIMIT = 20;
+let timerId = null;
+function stopTimer() { clearInterval(timerId); timerId = null; }
+function startTimer() {
+  stopTimer();
+  const end = Date.now() + LIMIT * 1000;
+  const el = document.getElementById('timer');
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    el.textContent = `נשארו ${left} שניות`;
+    el.classList.toggle('low', left <= 5);
+    if (left === 0) timeUp();
+  };
+  timerId = setInterval(tick, 250);
+  tick();
+}
+function timeUp() {
+  stopTimer();
+  state.answers[state.i] = { k: null, ok: false };
+  if (state.i === state.qs.length - 1) result(); else { state.i++; showQ(); window.scrollTo(0, 0); }
+}
+
 function showQ() {
   const { qs, i } = state; const q = qs[i];
   $app.innerHTML = `
     <div class="qhead"><span>שאלה ${i + 1} מתוך ${qs.length}</span><span class="tag">${esc(q.topic)}</span></div>
     <div class="road" role="progressbar" aria-valuemin="0" aria-valuemax="${qs.length}" aria-valuenow="${i}"><i style="width:${(i / qs.length) * 100}%"></i></div>
+    <div class="timer" id="timer" role="timer" aria-live="off"></div>
     <div class="card">
       ${q.sign ? `<img class="qimg" src="${SIGNS[q.sign]}" alt="תמרור">` : ''}
       <div class="qtext">${esc(q.q)}</div>
@@ -271,9 +299,11 @@ function showQ() {
       <div id="fb"></div>
     </div>`;
   $app.querySelectorAll('.ans').forEach(b => b.addEventListener('click', () => answer(+b.dataset.k)));
+  startTimer();
 }
 
 function answer(k) {
+  stopTimer();
   const q = state.qs[state.i]; const ok = q.opts[k].ok;
   state.answers[state.i] = { k, ok };
   const btns = $app.querySelectorAll('.ans');
@@ -297,7 +327,7 @@ function result() {
     return `<div class="trow"><span>${esc(t)}</span><span class="bar"><i style="width:${p}%;background:${p >= PASS ? 'var(--good)' : p >= 50 ? 'var(--signal)' : 'var(--bad)'}"></i></span><span class="pct">${r}/${n}</span></div>`; }).join('');
   const wrongIdx = qs.map((q, i) => i).filter(i => !answers[i].ok);
   const wrong = wrongIdx.map(i => { const q = qs[i], a = answers[i];
-    return `<div class="witem"><div class="q">${esc(q.q)}${q.sign ? ' (תמרור)' : ''}</div><div class="you">התשובה שלך: ${esc(q.opts[a.k].t)}</div><div class="right">התשובה הנכונה: ${esc(q.correct)}</div></div>`; }).join('');
+    return `<div class="witem"><div class="q">${esc(q.q)}${q.sign ? ' (תמרור)' : ''}</div><div class="you">התשובה שלך: ${a.k === null ? 'לא ניתנה תשובה (נגמר הזמן)' : esc(q.opts[a.k].t)}</div><div class="right">התשובה הנכונה: ${esc(q.correct)}</div></div>`; }).join('');
   const date = new Date().toLocaleDateString('he-IL');
   $app.innerHTML = `
     <div class="brand"><span class="dot"></span>${nm ? esc(nm) + ', ' : ''}הציון שלך</div>

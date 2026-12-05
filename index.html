@@ -264,7 +264,7 @@ function home() {
 function start(qs) { state = { qs, i: 0, answers: [], done: false }; showQ(); }
 
 // Per-question countdown. Based on a deadline so a background tab cannot stretch it.
-const LIMIT = 20;
+const LIMIT = 30;
 let timerId = null;
 function stopTimer() { clearInterval(timerId); timerId = null; }
 function startTimer() {
